@@ -50,4 +50,9 @@ mod benches {
     fn bench_year2024_day02(b: &mut Bencher) {
         b.iter(|| year2024::day02::solve());
     }
+
+        #[bench]
+    fn bench_year2026_day01(b: &mut Bencher) {
+        b.iter(|| year2026::day01::solve());
+    }
 }

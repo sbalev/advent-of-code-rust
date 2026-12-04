@@ -7,44 +7,53 @@ pub fn solve() -> (u32, u32) {
 pub fn solve_input(input: &str) -> (u32, u32) {
     let mut part1 = 0;
     let mut part2 = 0;
+    let mut report = Vec::<i32>::new();
     for line in input.lines() {
-        let report: Vec<_> = line
-            .split_ascii_whitespace()
-            .map(|s| s.parse::<i32>().unwrap())
-            .collect();
-        if is_safe(&report) {
+        report.clear();
+        report.extend(
+            line.split_ascii_whitespace()
+                .map(|s| s.parse::<i32>().unwrap()),
+        );
+        let (safe, i) = is_safe(&report);
+        if safe {
             part1 += 1;
-        } else if is_safe2(&report) {
+        } else if is_safe2(&report, i) {
             part2 += 1;
         }
     }
     (part1, part1 + part2)
 }
 
-fn is_safe(report: &[i32]) -> bool {
-    let (d_min, d_max) = if report[0] < report[1] {
+fn is_safe(report: &[i32]) -> (bool, usize) {
+    let (d_min, d_max) = d_min_max(report[0], report[1]);
+    for i in 0..report.len() - 1 {
+        let d = report[i] - report[i + 1];
+        if d < d_min || d > d_max {
+            return (false, i);
+        }
+    }
+    (true, 0)
+}
+
+fn is_safe2(report: &[i32], i: usize) -> bool {
+    let n = report.len();
+    if i == n - 2 {
+        true
+    } else if i == 0 {
+        let (safe, _) = is_safe(&report[1..]);
+        safe
+    } else {
+        println!("{:?} {:?}", report, i);
+        false
+    }
+}
+
+fn d_min_max(x: i32, y: i32) -> (i32, i32) {
+    if x < y {
         (-3, -1)
     } else {
         (1, 3)
-    };
-    for i in 0..report.len() - 1 {
-        let d = report[i] - report[i + 1];
-        if d < d_min || d> d_max {
-            return false;
-        }
     }
-    true
-}
-
-fn is_safe2(report: &[i32]) -> bool {
-    let mut report2 = report[1..].to_vec();
-    for i in 0..report.len() - 1 {
-        if is_safe(&report2) {
-            return true;
-        }
-        report2[i] = report[i];
-    }
-    is_safe(&report2)
 }
 
 #[cfg(test)]
