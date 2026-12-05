@@ -22,7 +22,7 @@ pub fn solve_input(input: &str) -> (u32, u32) {
 
 fn winning_count(card: &str) -> usize {
     let mut it = card.split_ascii_whitespace().skip(2);
-    let mut w = vec![false; 100];
+    let mut w = [false; 100];
     it.by_ref()
         .take_while(|x| x != &"|")
         .map(|x| x.parse::<usize>().unwrap())

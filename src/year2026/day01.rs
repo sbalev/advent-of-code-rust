@@ -3,7 +3,7 @@ use std::collections::HashMap;
 const INPUT: &str = include_str!("../../data/year2026/day01/input.txt");
 
 pub fn solve() -> (u32, u32) {
-    solve_input_claude(INPUT)
+    solve_input(INPUT)
 }
 
 pub fn solve_input(input: &str) -> (u32, u32) {
@@ -23,9 +23,8 @@ pub fn solve_input_claude(input: &str) -> (u32, u32) {
     // Count occurrences in a flat array, 4 bytes per line.
     const OFFSET: usize = 111 * b'0' as usize;
     let mut freq = [0u16; 1000];
-    for c in input.as_bytes().chunks_exact(4) {
-        let n = 100 * c[0] as usize + 10 * c[1] as usize + c[2] as usize - OFFSET;
-        freq[n] += 1;
+    for c in input.as_bytes().as_chunks::<4>().0 {
+        freq[100 * c[0] as usize + 10 * c[1] as usize + c[2] as usize - OFFSET] += 1;
     }
 
     // One pass keeping the 3 most and 3 least frequent ids, as (freq, id), sorted.

@@ -28,8 +28,8 @@ struct Converter {
 impl Converter {
     fn build<'a, I: Iterator<Item = &'a str>>(iter: &mut I) -> Self {
         let mut ranges: Vec<_> = iter
-            .take_while(|l| *l != "")
-            .map(|l| RangeMap::parse(l))
+            .take_while(|l| !l.is_empty())
+            .map(RangeMap::parse)
             .collect();
         ranges.sort_unstable_by_key(|r| r.start);
 
@@ -142,7 +142,7 @@ pub fn solve_input(input: &str) -> (i64, i64) {
     let mut dest = Vec::new();
     for conv in converters {
         for s in &src {
-            conv.convert_interval(&s, &mut dest);
+            conv.convert_interval(s, &mut dest);
         }
         (src, dest) = (dest, src);
         dest.clear();

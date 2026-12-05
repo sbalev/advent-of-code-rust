@@ -1,3 +1,3 @@
 fn main() {
-    println!("{:?}", aoc::year2026::day01::solve());
+    println!("{:?}", aoc::year2026::day02::solve());
 }
