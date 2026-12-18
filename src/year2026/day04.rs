@@ -5,23 +5,21 @@ pub fn solve() -> (usize, usize) {
 }
 
 pub fn solve_input(input: &str) -> (usize, usize) {
-    let part1 = input.lines().map(|l| min_len(l.as_bytes())).sum();
+    let part1 = input.lines().map(str::as_bytes).map(min_len).sum();
     let all: String = input.lines().collect();
     let part2 = min_len(all.as_bytes());
     (part1, part2)
 }
 
 fn min_len(seq: &[u8]) -> usize {
-    (1..seq.len() + 1).position(|l| can_match(seq, l)).unwrap() + 1
+    (1..=seq.len()).find(|&l| can_match(seq, l)).unwrap_or(0)
 }
 
 fn can_match(seq: &[u8], len: usize) -> bool {
     for start in 0..len {
-        let mut target = b'?';
+        let mut target = None;
         for &c in seq[start..].iter().step_by(len).filter(|&&x| x != b'?') {
-            if target == b'?' {
-                target = c;
-            } else if c != target {
+            if *target.get_or_insert(c) != c {
                 return false;
             }
         }
@@ -48,7 +46,7 @@ o??v???y
                 .lines()
                 .map(|l| min_len(l.as_bytes()))
                 .collect::<Vec<_>>(),
-            vec![3, 2, 5, 4, 1, 1]
+            [3, 2, 5, 4, 1, 1]
         );
         assert_eq!(solve_input(example).0, 16);
     }
