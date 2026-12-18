@@ -37,6 +37,7 @@ fn can_match(colors: &[u8], pattern: &mut [u8]) -> bool {
     true
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
 
