@@ -5,33 +5,25 @@ pub fn solve() -> (usize, usize) {
 }
 
 pub fn solve_input(input: &str) -> (usize, usize) {
-    let mut pattern = vec![b'?'; input.len()];
-    let part1 = input
-        .lines()
-        .map(|l| min_len(l.as_bytes(), &mut pattern))
-        .sum();
+    let part1 = input.lines().map(|l| min_len(l.as_bytes())).sum();
     let all: String = input.lines().collect();
-    let part2 = min_len(all.as_bytes(), &mut pattern);
+    let part2 = min_len(all.as_bytes());
     (part1, part2)
 }
 
-fn min_len(colors: &[u8], pattern: &mut [u8]) -> usize {
-    for len in 1..colors.len() {
-        if can_match(colors, &mut pattern[0..len]) {
-            return len;
-        }
-    }
-    colors.len()
+fn min_len(seq: &[u8]) -> usize {
+    (1..seq.len() + 1).position(|l| can_match(seq, l)).unwrap() + 1
 }
 
-fn can_match(colors: &[u8], pattern: &mut [u8]) -> bool {
-    pattern.fill(b'?');
-    for (i, &c) in colors.iter().enumerate().filter(|(_, &c)| c != b'?') {
-        let j = i % pattern.len();
-        if pattern[j] == b'?' {
-            pattern[j] = c;
-        } else if pattern[j] != c {
-            return false;
+fn can_match(seq: &[u8], len: usize) -> bool {
+    for start in 0..len {
+        let mut target = b'?';
+        for &c in seq[start..].iter().step_by(len).filter(|&&x| x != b'?') {
+            if target == b'?' {
+                target = c;
+            } else if c != target {
+                return false;
+            }
         }
     }
     true
@@ -51,11 +43,10 @@ o??v???y
 ??b?????
 ???
 ";
-        let mut pattern = vec![b'?'; example.len()];
         assert_eq!(
             example
                 .lines()
-                .map(|l| min_len(l.as_bytes(), &mut pattern))
+                .map(|l| min_len(l.as_bytes()))
                 .collect::<Vec<_>>(),
             vec![3, 2, 5, 4, 1, 1]
         );
