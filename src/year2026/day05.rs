@@ -64,6 +64,7 @@ pub fn solve_input(input: &str) -> (u32, u32) {
     let mut part1 = 0;
     for pushes in 1.. {
         let len = values.len();
+        // iterate only on values obtained on the previous push
         for i in old_len..len {
             for b in &buttons {
                 let next = b.push(values[i]);
@@ -77,7 +78,7 @@ pub fn solve_input(input: &str) -> (u32, u32) {
             part1 = values.iter().sum();
         }
         if len == values.len() {
-            break;
+            break; // no new values
         }
         old_len = len;
     }
