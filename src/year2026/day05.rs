@@ -85,6 +85,98 @@ pub fn solve_input(input: &str) -> (u32, u32) {
     (part1, values.iter().sum())
 }
 
+/// Same results as `solve_input`, faster.
+///
+/// Each push is done in two passes:
+/// 1. For each button, apply it to the whole frontier (the values found by
+///    the previous push). The `match` on the button is outside the loop, and
+///    the operations are branchless (no loops over digits, no division by a
+///    runtime divisor), so the compiler vectorizes these loops.
+/// 2. Insert the candidates into `values`. Every candidate is written, but
+///    `len` only grows if it's new: no branch, so no branch mispredictions
+///    on the unpredictable "seen / not seen" outcome.
+pub fn solve_input_claude(input: &str) -> (u32, u32) {
+    let buttons: Vec<Button> = input
+        .split_ascii_whitespace()
+        .map(|s| Button::parse(s.as_bytes()))
+        .collect();
+    // `& (SIZE - 1)` on the indices lets the compiler remove the bounds checks
+    let mut seen = [false; SIZE];
+    let mut values = [0; SIZE];
+    let mut candidates = Vec::with_capacity(buttons.len() * MAX);
+    seen[0] = true;
+    let (mut start, mut len, mut sum) = (0, 1, 0);
+    let (mut pushes, mut part1) = (0, 0);
+    while start < len {
+        let frontier = &values[start..len];
+        candidates.clear();
+        for b in &buttons {
+            match *b {
+                Button::Append(a) => apply(&mut candidates, frontier, |n| 10 * n + a),
+                Button::Mult(a) => apply(&mut candidates, frontier, |n| n * a),
+                Button::Div(a) => {
+                    // n / a == (n * m) >> 17 for every n <= 9999 and a <= 9
+                    let m = ((1 << 17) + a - 1) / a;
+                    apply(&mut candidates, frontier, |n| (n * m) >> 17)
+                }
+                Button::Replace(from, to) => {
+                    apply(&mut candidates, frontier, |n| replace_fast(n, from, to))
+                }
+                Button::Oct => apply(&mut candidates, frontier, octal_fast),
+                Button::Bksp => apply(&mut candidates, frontier, |n| n / 10),
+            }
+        }
+        start = len;
+        for &next in &candidates {
+            let i = next as usize & (SIZE - 1);
+            let new = !seen[i];
+            seen[i] = true;
+            values[len & (SIZE - 1)] = next;
+            len += usize::from(new);
+            sum += next * u32::from(new);
+        }
+        pushes += 1;
+        if pushes <= 3 {
+            part1 = sum;
+        }
+    }
+    (part1, sum)
+}
+
+const MAX: usize = 10000;
+const SIZE: usize = 1 << 14; // power of two > MAX
+
+/// Pushes the button `f` on every value of `frontier`.
+fn apply(out: &mut Vec<u32>, frontier: &[u32], f: impl Fn(u32) -> u32) {
+    out.extend(frontier.iter().map(|&n| {
+        let r = f(n);
+        if r < MAX as u32 {
+            r
+        } else {
+            n
+        }
+    }));
+}
+
+/// Branchless `replace_digit` for `n <= 9999`.
+fn replace_fast(n: u32, from: u32, to: u32) -> u32 {
+    let digits = [n % 10, n / 10 % 10, n / 100 % 10, n / 1000];
+    let pows = [1, 10, 100, 1000];
+    // sum of the powers of 10 where a (non leading zero) digit equals `from`
+    let mut mask = 0;
+    for i in 0..4 {
+        let real = i == 0 || n >= pows[i];
+        mask += pows[i] * u32::from(real && digits[i] == from);
+    }
+    // n + (to - from) * mask, `to - from` may be negative
+    n.wrapping_add(to.wrapping_sub(from).wrapping_mul(mask))
+}
+
+/// Branchless `octal` for `n < 8^5`.
+fn octal_fast(n: u32) -> u32 {
+    (n & 7) + (n >> 3 & 7) * 10 + (n >> 6 & 7) * 100 + (n >> 9 & 7) * 1000 + (n >> 12 & 7) * 10000
+}
+
 fn replace_digit(mut n: u32, from: u32, to: u32) -> u32 {
     let (mut result, mut base) = (0, 1);
     loop {
@@ -160,5 +252,30 @@ mod tests {
         let example = "[9] [*9] [/2] [1->9] [oct] [bksp]";
         assert_eq!(solve_input(example), (4268, 35332647));
         assert_eq!(solve_input("[0->5]"), (5, 5));
+    }
+
+    #[test]
+    fn test_claude() {
+        for n in 0..10000 {
+            assert_eq!(octal(n), octal_fast(n), "oct {n}");
+            for a in 1..10 {
+                assert_eq!(n / a, (n * (((1 << 17) + a - 1) / a)) >> 17, "{n} / {a}");
+            }
+            for from in 0..10 {
+                for to in 0..10 {
+                    let expected = replace_digit(n, from, to);
+                    assert_eq!(expected, replace_fast(n, from, to), "{n} {from}->{to}");
+                }
+            }
+        }
+        for input in [
+            "[9] [*9] [/2] [1->9] [oct] [bksp]",
+            "[0->5]",
+            "[bksp]",
+            "[5] [1->0] [0->7] [/3] [*8]",
+            INPUT,
+        ] {
+            assert_eq!(solve_input(input), solve_input_claude(input), "{input}");
+        }
     }
 }
