@@ -55,7 +55,7 @@ pub fn solve_input(input: &str) -> (u32, u32) {
         .map(Button::parse)
         .collect::<Vec<_>>();
     // Keep the values in both a list (to iterate over them)
-    // and in a "bitset" (to chek if they were already seen in O(1))
+    // and in a "bitset" (to check if they were already seen in O(1))
     let mut values = Vec::with_capacity(10000);
     values.push(0);
     let mut seen = vec![false; 10000];
@@ -67,14 +67,14 @@ pub fn solve_input(input: &str) -> (u32, u32) {
         // iterate only on values obtained on the previous push
         for i in old_len..len {
             for b in &buttons {
-                let next = b.push(values[i]);
-                if !seen[next as usize] {
-                    seen[next as usize] = true;
-                    values.push(next);
+                let next = b.push(values[i]) as usize;
+                if !seen[next] {
+                    seen[next] = true;
+                    values.push(next as u32);
                 }
             }
         }
-        if pushes == 3 {
+        if pushes <= 3 {
             part1 = values.iter().sum();
         }
         if len == values.len() {
@@ -159,5 +159,6 @@ mod tests {
     fn test_all() {
         let example = "[9] [*9] [/2] [1->9] [oct] [bksp]";
         assert_eq!(solve_input(example), (4268, 35332647));
+        assert_eq!(solve_input("[0->5]"), (5, 5));
     }
 }
