@@ -58,7 +58,7 @@ pub fn solve_input(input: &str) -> (u32, u32) {
     // and in a "bitset" (to check if they were already seen in O(1))
     let mut values = Vec::with_capacity(10000);
     values.push(0);
-    let mut seen = vec![false; 10000];
+    let mut seen = [false; 10000];
     seen[0] = true;
     let mut old_len = 0;
     let mut part1 = 0;
