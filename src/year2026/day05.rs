@@ -116,7 +116,7 @@ pub fn solve_input_claude(input: &str) -> (u32, u32) {
                 Button::Mult(a) => apply(&mut candidates, frontier, |n| n * a),
                 Button::Div(a) => {
                     // n / a == (n * m) >> 17 for every n <= 9999 and a <= 9
-                    let m = ((1 << 17) + a - 1) / a;
+                    let m = (1u32 << 17).div_ceil(a);
                     apply(&mut candidates, frontier, |n| (n * m) >> 17)
                 }
                 Button::Replace(from, to) => {
@@ -259,7 +259,7 @@ mod tests {
         for n in 0..10000 {
             assert_eq!(octal(n), octal_fast(n), "oct {n}");
             for a in 1..10 {
-                assert_eq!(n / a, (n * (((1 << 17) + a - 1) / a)) >> 17, "{n} / {a}");
+                assert_eq!(n / a, (n * (1u32 << 17).div_ceil(a)) >> 17, "{n} / {a}");
             }
             for from in 0..10 {
                 for to in 0..10 {
