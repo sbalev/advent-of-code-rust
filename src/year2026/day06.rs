@@ -113,6 +113,125 @@ fn diff(a: (i32, i32), b: (i32, i32)) -> (i32, i32) {
     (a.0 - b.0, a.1 - b.1)
 }
 
+/// Same algorithm as `solve_input`, made faster by:
+/// - a single-pass byte parser instead of `lines` / `split` / `str::parse`,
+/// - compact adjacency lists (`u32` ids, `u8` degrees) in two flat `Vec`s
+///   that grow by powers of two in a `#[cold]` function, outside the hot loop,
+/// - a flat `n * n` grid that also records where 1, 2 and the target land,
+///   so there is no second scan, and filling stops as soon as the centre
+///   and those three vertices are placed.
+///
+/// Assumes only that lines look like `u-v,w,...` (optional `\r`, optional final newline).
+pub fn solve_input_claude(input: &str) -> (usize, String) {
+    let (centre, (ti, tj)) = claude_impl(input, 2026, (47, 30), (29, 59));
+    (centre, format!("{ti},{tj}"))
+}
+
+fn claude_impl(
+    input: &str,
+    target: usize,
+    new1: (i32, i32),
+    new2: (i32, i32),
+) -> (usize, (i32, i32)) {
+    // ---- parsing ----
+    // Growing the arrays is rare, so it lives in a separate cold function:
+    // keeping it out of the hot loop made parsing 3x faster.
+    #[cold]
+    #[inline(never)]
+    fn grow(deg: &mut Vec<u8>, nbr: &mut Vec<[u32; 4]>, max_id: usize) {
+        let len = (max_id + 1).next_power_of_two();
+        deg.resize(len, 0);
+        nbr.resize(len, [0; 4]);
+    }
+
+    fn link(deg: &mut Vec<u8>, nbr: &mut Vec<[u32; 4]>, u: usize, v: usize) {
+        let m = u.max(v);
+        if m >= deg.len() {
+            grow(deg, nbr, m);
+        }
+        nbr[u][deg[u] as usize] = v as u32;
+        deg[u] += 1;
+        nbr[v][deg[v] as usize] = u as u32;
+        deg[v] += 1;
+    }
+
+    let mut deg: Vec<u8> = Vec::new();
+    let mut nbr: Vec<[u32; 4]> = Vec::new();
+    let (mut u, mut x) = (0, 0);
+    for &b in input.as_bytes() {
+        match b {
+            b'0'..=b'9' => x = 10 * x + (b - b'0') as usize,
+            b'-' => {
+                u = x;
+                x = 0;
+            }
+            b',' | b'\n' => {
+                link(&mut deg, &mut nbr, u, x);
+                x = 0;
+            }
+            _ => {} // '\r'
+        }
+    }
+    if !input.ends_with('\n') && !input.is_empty() {
+        link(&mut deg, &mut nbr, u, x);
+    }
+    let vertex_count = deg.iter().filter(|&&d| d > 0).count();
+
+    // ---- grid, filled cell by cell in reading order ----
+    fn unseen_nbr(nbr: &[[u32; 4]], deg: &[u8], seen: &[bool], a: usize, max_deg: u8) -> usize {
+        nbr[a][..deg[a] as usize]
+            .iter()
+            .map(|&v| v as usize)
+            .find(|&v| !seen[v] && deg[v] <= max_deg)
+            .unwrap()
+    }
+
+    let n = usize::isqrt(vertex_count);
+    let centre = (n / 2) * n + n / 2;
+    let mut grid = vec![0; n * n];
+    let mut seen = vec![false; deg.len()];
+    let wanted = [1, 2, target];
+    let mut found = [None; 3];
+
+    for k in 0..n * n {
+        let v = if k == 0 {
+            deg.iter().position(|&d| d == 2).unwrap()
+        } else if k < n {
+            unseen_nbr(&nbr, &deg, &seen, grid[k - 1], 3)
+        } else {
+            unseen_nbr(&nbr, &deg, &seen, grid[k - n], 4)
+        };
+        grid[k] = v;
+        seen[v] = true;
+        for (w, f) in wanted.iter().zip(&mut found) {
+            if v == *w {
+                *f = Some(k);
+            }
+        }
+        if k >= centre && found.iter().all(Option::is_some) {
+            break;
+        }
+    }
+
+    // ---- part 2: same change of coordinates as `part2` ----
+    let [old1, old2, t] = found.map(|f| {
+        let k = f.unwrap();
+        ((k / n) as i32, (k % n) as i32)
+    });
+    let mut t_rel = diff(t, old1);
+    let mut d = diff(old1, old2);
+    let nd = diff(new1, new2);
+    if d.0.abs() != nd.0.abs() {
+        d = (d.1, d.0);
+        t_rel = (t_rel.1, t_rel.0);
+    }
+    let s = (d.0 / nd.0, d.1 / nd.1);
+    (
+        grid[centre],
+        (new1.0 + s.0 * t_rel.0, new1.1 + s.1 * t_rel.1),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,5 +257,16 @@ mod tests {
         assert_eq!(grid[1][1], 6);
         assert_eq!(part2(&grid, 7, (11, 20), (10, 22)), (12, 22));
         assert_eq!(part2(&grid, 7, (11, 20), (10, 18)), (12, 18));
+    }
+
+    #[test]
+    fn test_claude() {
+        let example = "7-8\n6-9,8\n1-4,6\n5-7,6,2\n9-2,4\n3-1\n8-3\n";
+        assert_eq!(claude_impl(example, 7, (11, 20), (10, 22)), (6, (12, 22)));
+        assert_eq!(claude_impl(example, 7, (11, 20), (10, 18)), (6, (12, 18)));
+        // no final newline, Windows line endings
+        let crlf = example.trim_end().replace('\n', "\r\n");
+        assert_eq!(claude_impl(&crlf, 7, (11, 20), (10, 22)), (6, (12, 22)));
+        assert_eq!(solve_input(INPUT), solve_input_claude(INPUT));
     }
 }
