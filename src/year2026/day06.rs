@@ -30,7 +30,7 @@ pub fn solve_input(input: &str) -> (usize, String) {
 }
 
 fn parse(input: &str) -> Vec<Vertex> {
-    let mut graph = Vec::new();
+    let mut graph = Vec::with_capacity(2027);
     for line in input.lines() {
         let (u, rest) = line.split_once('-').unwrap();
         let u = u.parse().unwrap();
@@ -93,7 +93,7 @@ fn part2(grid: &[Vec<usize>], target: usize, new1: (i32, i32), new2: (i32, i32))
             }
         }
     }
-    let mut t = diff(t, old1); // target relative to vertex 1, old grid
+    let mut t_rel = diff(t, old1); // target relative to vertex 1, old grid
     let mut d = diff(old1, old2);
     // Part 2 gives 3 points, which completely determine the coordinates of the grid
     // But two points are sufficient if they are not on the same row, the same column or the same diagonal
@@ -102,11 +102,11 @@ fn part2(grid: &[Vec<usize>], target: usize, new1: (i32, i32), new2: (i32, i32))
     if d.0.abs() != nd.0.abs() {
         // axes are swapped
         d = (d.1, d.0);
-        t = (t.1, t.0);
+        t_rel = (t_rel.1, t_rel.0);
     }
     // d and nd now differ only by sign on each axis
     let s = (d.0 / nd.0, d.1 / nd.1);
-    (new1.0 + s.0 * t.0, new1.1 + s.1 * t.1)
+    (new1.0 + s.0 * t_rel.0, new1.1 + s.1 * t_rel.1)
 }
 
 fn diff(a: (i32, i32), b: (i32, i32)) -> (i32, i32) {
