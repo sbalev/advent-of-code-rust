@@ -1,3 +1,5 @@
+use crate::util::point::Point;
+
 const INPUT: &str = include_str!("../../data/year2026/day06/input.txt");
 
 #[derive(Default, Clone, Copy, Debug)]
@@ -25,8 +27,8 @@ pub fn solve_input(input: &str) -> (usize, String) {
     let graph = parse(input);
     let grid = make_grid(&graph);
     let n = grid.len();
-    let (ti, tj) = part2(&grid, 2026, (47, 30), (29, 59));
-    (grid[n / 2][n / 2], format!("{ti},{tj}"))
+    let t = part2(&grid, 2026, Point(47, 30), Point(29, 59));
+    (grid[n / 2][n / 2], format!("{},{}", t.0, t.1))
 }
 
 fn parse(input: &str) -> Vec<Vertex> {
@@ -77,12 +79,12 @@ fn make_grid(graph: &[Vertex]) -> Vec<Vec<usize>> {
     grid
 }
 
-fn part2(grid: &[Vec<usize>], target: usize, new1: (i32, i32), new2: (i32, i32)) -> (i32, i32) {
+fn part2(grid: &[Vec<usize>], target: usize, new1: Point<i32>, new2: Point<i32>) -> Point<i32> {
     // Find the coordinates of vertices 1, 2 and target
-    let (mut old1, mut old2, mut t) = ((0, 0), (0, 0), (0, 0));
+    let (mut old1, mut old2, mut t) = (Point::default(), Point::default(), Point::default());
     for (i, row) in grid.iter().enumerate() {
         for (j, &v) in row.iter().enumerate() {
-            let p = (i as i32, j as i32);
+            let p = Point(i as i32, j as i32);
             if v == 1 {
                 old1 = p;
             } else if v == 2 {
@@ -93,20 +95,24 @@ fn part2(grid: &[Vec<usize>], target: usize, new1: (i32, i32), new2: (i32, i32))
             }
         }
     }
-    let mut t_rel = diff(t, old1); // target relative to vertex 1, old grid
-    let mut d = diff(old1, old2);
+    let mut t_rel = t - old1; // target relative to vertex 1, old grid
+    let mut d = old1 - old2;
     // Part 2 gives 3 points, which completely determine the coordinates of the grid
     // But two points are sufficient if they are not on the same row, the same column or the same diagonal
     debug_assert!(d.0 != 0 && d.1 != 0 && d.0.abs() != d.1.abs());
-    let nd = diff(new1, new2);
-    if d.0.abs() != nd.0.abs() {
-        // axes are swapped
-        d = (d.1, d.0);
-        t_rel = (t_rel.1, t_rel.0);
+    let nd = new1 - new2;
+    for _ in 0..2 {
+        for _ in 0..4 {
+            if d == nd {
+                return new1 + t_rel;
+            }
+            d.rot();
+            t_rel.rot();
+        }
+        d.flip0();
+        t_rel.flip0();
     }
-    // d and nd now differ only by sign on each axis
-    let s = (d.0 / nd.0, d.1 / nd.1);
-    (new1.0 + s.0 * t_rel.0, new1.1 + s.1 * t_rel.1)
+    unreachable!("no transformation maps d to nd")
 }
 
 fn diff(a: (i32, i32), b: (i32, i32)) -> (i32, i32) {
@@ -255,8 +261,8 @@ mod tests {
         let n = grid.len();
         assert_eq!(n, 3);
         assert_eq!(grid[1][1], 6);
-        assert_eq!(part2(&grid, 7, (11, 20), (10, 22)), (12, 22));
-        assert_eq!(part2(&grid, 7, (11, 20), (10, 18)), (12, 18));
+        assert_eq!(part2(&grid, 7, Point(11, 20), Point(10, 22)), Point(12, 22));
+        assert_eq!(part2(&grid, 7, Point(11, 20), Point(10, 18)), Point(12, 18));
     }
 
     #[test]
