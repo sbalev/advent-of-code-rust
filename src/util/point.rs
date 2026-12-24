@@ -1,4 +1,4 @@
-use std::ops::{Add, Div, Mul, Neg, Sub};
+use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
 
 /// A 2D point (or vector) with coordinates of any numeric type.
 /// The fields are unnamed: read them as (x, y) or (i, j) depending on the puzzle.
@@ -58,6 +58,20 @@ impl<T: Div<Output = T> + Copy> Div<T> for Point<T> {
     }
 }
 
+impl<T: SubAssign> SubAssign for Point<T> {
+    fn sub_assign(&mut self, other: Self) {
+        self.0 -= other.0;
+        self.1 -= other.1;
+    }
+}
+
+impl<T: AddAssign> AddAssign for Point<T> {
+    fn add_assign(&mut self, other: Self) {
+        self.0 += other.0;
+        self.1 += other.1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,5 +87,13 @@ mod tests {
 
         let f = Point(1.5, 2.0);
         assert_eq!(f * 2.0, Point(3.0, 4.0));
+
+        let mut r = p;
+        r -= q;
+        assert_eq!(r, p - q);
+
+        let mut s = p;
+        s += q;
+        assert_eq!(s, p + q);
     }
 }
