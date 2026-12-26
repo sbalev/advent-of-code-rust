@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::util::point::Point;
 
@@ -78,7 +78,7 @@ impl Equation {
     }
 
     fn substitute(&mut self, var_id: VarId, value: Point<f32>) {
-        if let Some(pos) = self.coefs.iter().position(|&(id, _)| id == var_id) {
+        if let Some(pos) = self.terms().iter().position(|&(id, _)| id == var_id) {
             self.substitute_pos(pos, value);
         }
     }
@@ -97,8 +97,8 @@ struct Solver {
     all_vars: Vec<Variable>, // owns all variables, the other containers hold indices of this one
     all_eqs: Vec<Equation>,  // owns all equatins, the other containers hold indices of this one
 
-    deg1_vars: HashSet<VarId>,
-    deg1_eqs: HashSet<EqId>,
+    deg1_vars: Vec<VarId>,
+    deg1_eqs: Vec<EqId>,
 
     peeled_eqs: Vec<EqId>,
     fixed_vars: Vec<Option<Point<f32>>>,
@@ -133,7 +133,7 @@ impl Solver {
             .enumerate()
             .filter_map(|(i, e)| (e.deg() == 1).then_some(i))
             .collect();
-        let peeled_eqs = Vec::with_capacity(all_vars.len());
+        let peeled_eqs = Vec::with_capacity(all_eqs.len());
         let fixed_vars = vec![None; all_vars.len()];
         let shovel_id = name_map["SHOVEL"];
         let x_id = name_map["X"];
@@ -151,11 +151,14 @@ impl Solver {
     }
 
     fn peel(&mut self) {
-        while !self.deg1_eqs.is_empty() || !self.deg1_vars.is_empty() {
-            if !self.deg1_eqs.is_empty() {
-                self.peel_eq(*self.deg1_eqs.iter().next().unwrap());
+        // peel_var() only runs when deg1_eqs is empty
+        loop {
+            if let Some(eq_id) = self.deg1_eqs.pop() {
+                self.peel_eq(eq_id);
+            } else if let Some(var_id) = self.deg1_vars.pop() {
+                self.peel_var(var_id);
             } else {
-                self.peel_var(*self.deg1_vars.iter().next().unwrap());
+                break;
             }
         }
     }
@@ -165,12 +168,13 @@ impl Solver {
     /// Substitute X in all equations it participates
     fn peel_eq(&mut self, eq_id: EqId) {
         let eq = &self.all_eqs[eq_id];
-        debug_assert_eq!(eq.deg(), 1, "Equation degree != 1");
-        //self.deg1_eqs.remove(&eq_id);
+        // The degree of an equation can become 0 after it is pushed
+        if eq.deg() == 0 {
+            return;
+        }
         let (x_id, c) = eq.coefs[0];
         let value = eq.rhs / (c as f32);
         self.fixed_vars[x_id] = Some(value);
-        self.deg1_vars.remove(&x_id); // if x was of degree 1
 
         // substitute the varible in all equations it participates
         for &e_id in &self.all_vars[x_id].eqs {
@@ -178,13 +182,10 @@ impl Solver {
             e.substitute(x_id, value);
             // the degre of e is one less now
             if e.deg() == 1 {
-                self.deg1_eqs.insert(e_id);
-            } else if e.deg() == 0 {
-                // the equation must be 0 = 0
-                debug_assert_eq!(e.rhs, Point(0.0, 0.0), "The rhs is not 0");
-                self.deg1_eqs.remove(&e_id);
+                self.deg1_eqs.push(e_id);
             }
         }
+        self.all_vars[x_id].eqs.clear();
     }
 
     /// A variable X that participates in a single equation E
@@ -194,8 +195,10 @@ impl Solver {
     /// when the other variables of E are fixed
     fn peel_var(&mut self, x_id: VarId) {
         let x = &self.all_vars[x_id];
-        debug_assert_eq!(x.deg(), 1, "Variable of degree != 1");
-        self.deg1_vars.remove(&x_id);
+        // The degree of a variable can become 0 after it is pushed
+        if x.deg() == 0 {
+            return;
+        }
         let e_id = x.eqs[0];
         self.peeled_eqs.push(e_id);
         let e = &self.all_eqs[e_id];
@@ -203,13 +206,11 @@ impl Solver {
             let y = &mut self.all_vars[y_id];
             y.remove_eq(e_id);
             if y.deg() == 1 {
-                self.deg1_vars.insert(y_id);
+                self.deg1_vars.push(y_id);
             } else if y.deg() == 0 && y_id != x_id {
-                self.deg1_vars.remove(&y_id);
-                // This is the most subtle moment
                 // Y does not appear in any equation left,
                 // but it can appear in already peeled equations.
-                // Give it an arbitrary value, so that the peeled equations can be solved
+                // Give it an arbitrary value, so that the peeled equations can be solved later.
                 self.fixed_vars[y_id] = Some(Point(0.0, 0.0));
             }
         }
