@@ -276,6 +276,305 @@ pub fn solve_input(input: &str) -> (String, String) {
     (part1, part2)
 }
 
+/// Same peeling algorithm as `solve_input`, made faster by:
+/// - a single-pass byte parser instead of `lines` / `split` / `str::parse`,
+/// - names packed into a `u64` (5 bits per letter) and mapped to dense ids by a small
+///   open-addressing hash table with a multiplicative hash, instead of SipHash on `&str`,
+/// - variable -> equations links stored in one flat array (compressed sparse rows):
+///   variable `v` owns `adj[start[v]..start[v] + deg[v]]`, so there is one allocation
+///   for all variables instead of one `Vec` each,
+/// - `f64` arithmetic, which keeps every value exact (see the precision discussion).
+///
+/// Assumes names of at most 12 uppercase letters and the three line shapes of the puzzle
+/// (optional `\r`, optional final newline). A repeated name on one line is handled.
+pub fn solve_input_claude(input: &str) -> (String, String) {
+    let [shovel, x] = claude_impl(input);
+    let fmt = |p: Point<f64>| format!("{},{}", p.0.round() as i64, p.1.round() as i64);
+    (fmt(shovel), fmt(x))
+}
+
+/// Packs a name into a `u64`: letters are 1..=26, so a key is never 0 and
+/// leading `A`s are not lost.
+fn claude_key(name: &[u8]) -> u64 {
+    debug_assert!(name.len() <= 12 && name.iter().all(u8::is_ascii_uppercase));
+    name.iter().fold(0, |k, &c| (k << 5) | (c - b'A' + 1) as u64)
+}
+
+/// Open-addressing hash table, packed name -> dense id. Key 0 marks an empty slot.
+struct NameTable {
+    slots: Vec<(u64, u32)>,
+    shift: u32,
+    count: u32,
+}
+
+impl NameTable {
+    /// `max_names` must be an upper bound: the table does not grow.
+    fn new(max_names: usize) -> Self {
+        let len = (2 * max_names).next_power_of_two().max(16);
+        NameTable {
+            slots: vec![(0, 0); len],
+            shift: 64 - len.trailing_zeros(),
+            count: 0,
+        }
+    }
+
+    fn slot(&self, key: u64) -> usize {
+        let mask = self.slots.len() - 1;
+        let mut i = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> self.shift) as usize;
+        while self.slots[i].0 != 0 && self.slots[i].0 != key {
+            i = (i + 1) & mask;
+        }
+        i
+    }
+
+    /// Id of `key`, given the next free id if the key is new.
+    fn id(&mut self, key: u64) -> u32 {
+        let i = self.slot(key);
+        if self.slots[i].0 == 0 {
+            self.slots[i] = (key, self.count);
+            self.count += 1;
+        }
+        self.slots[i].1
+    }
+
+    fn get(&self, key: u64) -> Option<u32> {
+        let (k, id) = self.slots[self.slot(key)];
+        (k != 0).then_some(id)
+    }
+}
+
+/// An equation `sum(coefs[k] * vars[k]) = rhs` with at most 3 terms; 32 bytes.
+#[derive(Clone, Copy)]
+struct FastEq {
+    vars: [u32; 3],
+    coefs: [i8; 3],
+    deg: u8,
+    rhs: Point<f64>,
+}
+
+impl FastEq {
+    fn new(rhs: Point<f64>) -> Self {
+        FastEq { vars: [0; 3], coefs: [0; 3], deg: 0, rhs }
+    }
+
+    fn terms(&self) -> &[u32] {
+        &self.vars[..self.deg as usize]
+    }
+
+    /// Adds `c * v`, merging with an existing term for `v`.
+    fn push(&mut self, v: u32, c: i8) {
+        match self.terms().iter().position(|&w| w == v) {
+            Some(k) => {
+                self.coefs[k] += c;
+                if self.coefs[k] == 0 {
+                    self.remove_at(k, Point(0.0, 0.0));
+                }
+            }
+            None => {
+                let d = self.deg as usize;
+                (self.vars[d], self.coefs[d]) = (v, c);
+                self.deg += 1;
+            }
+        }
+    }
+
+    /// Substitutes `value` for the term at position `k`; the last term takes its place.
+    fn remove_at(&mut self, k: usize, value: Point<f64>) {
+        self.rhs -= value * self.coefs[k] as f64;
+        let last = self.deg as usize - 1;
+        self.vars[k] = self.vars[last];
+        self.coefs[k] = self.coefs[last];
+        self.deg -= 1;
+    }
+
+    /// Value of the only variable of a degree-1 equation.
+    fn solution(&self) -> Point<f64> {
+        self.rhs / self.coefs[0] as f64
+    }
+}
+
+fn claude_name(b: &[u8], i: &mut usize) -> u64 {
+    let s = *i;
+    while *i < b.len() && b[*i].is_ascii_uppercase() {
+        *i += 1;
+    }
+    claude_key(&b[s..*i])
+}
+
+fn claude_int(b: &[u8], i: &mut usize) -> f64 {
+    let neg = b[*i] == b'-';
+    if matches!(b[*i], b'-' | b'+') {
+        *i += 1;
+    }
+    let mut n = 0i64;
+    while *i < b.len() && b[*i].is_ascii_digit() {
+        n = 10 * n + (b[*i] - b'0') as i64;
+        *i += 1;
+    }
+    (if neg { -n } else { n }) as f64
+}
+
+fn claude_impl(input: &str) -> [Point<f64>; 2] {
+    let b = input.as_bytes();
+
+    // ---- parsing: one pass over the bytes ----
+    let max_lines = b.iter().filter(|&&c| c == b'\n').count() + 1;
+    let mut names = NameTable::new(3 * max_lines);
+    let mut eqs: Vec<FastEq> = Vec::with_capacity(max_lines);
+    let mut i = 0;
+    while i < b.len() {
+        let a = names.id(claude_name(b, &mut i));
+        i += " is ".len();
+        let eq = match b[i] {
+            b'a' => {
+                // A is at x,y
+                i += "at ".len();
+                let x = claude_int(b, &mut i);
+                i += 1; // ','
+                let mut eq = FastEq::new(Point(x, claude_int(b, &mut i)));
+                eq.push(a, 1);
+                eq
+            }
+            b'b' => {
+                // A is between B and C
+                i += "between ".len();
+                let v = names.id(claude_name(b, &mut i));
+                i += " and ".len();
+                let w = names.id(claude_name(b, &mut i));
+                let mut eq = FastEq::new(Point(0.0, 0.0));
+                eq.push(a, 2);
+                eq.push(v, -1);
+                eq.push(w, -1);
+                eq
+            }
+            _ => {
+                // A is dx,dy from B
+                let dx = claude_int(b, &mut i);
+                i += 1; // ','
+                let dy = claude_int(b, &mut i);
+                i += " from ".len();
+                let v = names.id(claude_name(b, &mut i));
+                let mut eq = FastEq::new(Point(dx, dy));
+                eq.push(a, 1);
+                eq.push(v, -1);
+                eq
+            }
+        };
+        eqs.push(eq);
+        // skip an optional '\r' and the '\n'
+        while i < b.len() && b[i] != b'\n' {
+            i += 1;
+        }
+        i += 1;
+    }
+
+    // ---- variable -> equations links, in compressed sparse rows ----
+    let n = names.count as usize;
+    let mut deg = vec![0u32; n];
+    for eq in &eqs {
+        for &v in eq.terms() {
+            deg[v as usize] += 1;
+        }
+    }
+    let mut start = Vec::with_capacity(n);
+    let mut total = 0;
+    for d in &mut deg {
+        start.push(total);
+        total += *d;
+        *d = 0; // reused as a fill counter, ends up equal to the degree again
+    }
+    let mut adj = vec![0u32; total as usize];
+    for (e, eq) in eqs.iter().enumerate() {
+        for &v in eq.terms() {
+            let v = v as usize;
+            adj[(start[v] + deg[v]) as usize] = e as u32;
+            deg[v] += 1;
+        }
+    }
+
+    // ---- peeling, as in `Solver::peel` ----
+    let mut deg1_eqs: Vec<u32> = (0..eqs.len() as u32)
+        .filter(|&e| eqs[e as usize].deg == 1)
+        .collect();
+    let mut deg1_vars: Vec<u32> = (0..n as u32).filter(|&v| deg[v as usize] == 1).collect();
+    let mut peeled: Vec<u32> = Vec::with_capacity(eqs.len());
+    let mut fixed = vec![false; n];
+    let mut value = vec![Point(0.0, 0.0); n];
+
+    loop {
+        if let Some(e) = deg1_eqs.pop() {
+            // degree-1 equation: fix its variable and substitute it everywhere
+            let eq = &eqs[e as usize];
+            if eq.deg == 0 {
+                continue; // stale entry
+            }
+            let v = eq.vars[0] as usize;
+            let val = eq.solution();
+            fixed[v] = true;
+            value[v] = val;
+            let s = start[v] as usize;
+            for &f in &adj[s..s + deg[v] as usize] {
+                let eq = &mut eqs[f as usize];
+                let k = eq.terms().iter().position(|&w| w as usize == v).unwrap();
+                eq.remove_at(k, val);
+                if eq.deg == 1 {
+                    deg1_eqs.push(f);
+                }
+            }
+            deg[v] = 0;
+        } else if let Some(v) = deg1_vars.pop() {
+            // degree-1 variable: detach its only equation, solve it later
+            let v = v as usize;
+            if deg[v] == 0 {
+                continue; // stale entry
+            }
+            let e = adj[start[v] as usize];
+            peeled.push(e);
+            for &w in eqs[e as usize].terms() {
+                let w = w as usize;
+                let s = start[w] as usize;
+                let row = &mut adj[s..s + deg[w] as usize];
+                let k = row.iter().position(|&f| f == e).unwrap();
+                row.swap(k, row.len() - 1);
+                deg[w] -= 1;
+                if deg[w] == 1 {
+                    deg1_vars.push(w as u32);
+                } else if deg[w] == 0 && w != v {
+                    // in no equation left: any value works
+                    fixed[w] = true;
+                }
+            }
+        } else {
+            break;
+        }
+    }
+
+    // ---- back-propagation, in reverse order of peeling ----
+    for &e in peeled.iter().rev() {
+        let eq = &mut eqs[e as usize];
+        let mut k = 0;
+        while k < eq.deg as usize {
+            let v = eq.vars[k] as usize;
+            if fixed[v] {
+                eq.remove_at(k, value[v]);
+            } else {
+                k += 1;
+            }
+        }
+        if eq.deg == 1 {
+            let v = eq.vars[0] as usize;
+            fixed[v] = true;
+            value[v] = eq.solution();
+        }
+    }
+
+    [b"SHOVEL".as_slice(), b"X"].map(|name| {
+        let v = names.get(claude_key(name)).expect("target not in input") as usize;
+        assert!(fixed[v], "target not determined by peeling");
+        value[v]
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,5 +596,38 @@ X is at 42,42
             solve_input(example),
             (String::from("10185,13797"), String::from("42,42"))
         )
+    }
+
+    #[test]
+    fn test_claude() {
+        let example = "A is at 10606,13707\nB is +17,-161 from A\nC is -91,+60 from D\n\
+                       E is at 10379,13888\nG is +0,-0 from H\nSHOVEL is between F and C\n\
+                       F is at 9960,13817\nD is between E and B\nX is at 42,42\n";
+        let expected = (String::from("10185,13797"), String::from("42,42"));
+        assert_eq!(solve_input_claude(example), expected);
+        // no final newline, Windows line endings
+        let crlf = example.trim_end().replace('\n', "\r\n");
+        assert_eq!(solve_input_claude(&crlf), expected);
+        // a name starting with A must not collide with a shorter one
+        assert_ne!(claude_key(b"B"), claude_key(b"AB"));
+        assert_eq!(solve_input(INPUT), solve_input_claude(INPUT));
+    }
+
+    #[test]
+    #[ignore] // timing only: cargo test --release timing_claude -- --ignored --nocapture
+    fn timing_claude() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        const N: u32 = 2000;
+        let t = Instant::now();
+        for _ in 0..N {
+            black_box(solve_input(black_box(INPUT)));
+        }
+        let mine = t.elapsed() / N;
+        let t = Instant::now();
+        for _ in 0..N {
+            black_box(solve_input_claude(black_box(INPUT)));
+        }
+        println!("solve_input: {mine:?}, solve_input_claude: {:?}", t.elapsed() / N);
     }
 }
