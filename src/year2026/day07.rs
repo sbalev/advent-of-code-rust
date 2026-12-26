@@ -32,8 +32,13 @@ struct Equation {
 }
 
 impl Equation {
-    fn parse<'a>(desc: &'a str, name_map: &mut HashMap<&'a str, VarId>) -> Self {
-        let tokens: Vec<_> = desc.split(&[' ', ',']).collect();
+    fn parse<'a>(
+        desc: &'a str,
+        name_map: &mut HashMap<&'a str, VarId>,
+        tokens: &mut Vec<&'a str>,
+    ) -> Self {
+        tokens.clear();
+        tokens.extend(desc.split(&[' ', ',']));
         let (vc, deg, rhs) = if tokens.len() == 5 {
             // A is at x,y
             (
@@ -111,9 +116,10 @@ impl Solver {
     fn parse(input: &str) -> Self {
         // Phase 1: create equations
         let mut name_map = HashMap::new();
+        let mut tokens = Vec::with_capacity(6); // a line has at most 6 tokens
         let all_eqs: Vec<_> = input
             .lines()
-            .map(|l| Equation::parse(l, &mut name_map))
+            .map(|l| Equation::parse(l, &mut name_map, &mut tokens))
             .collect();
         // Phase 2: create the variables and link them to the equations
         let mut all_vars = vec![Variable::default(); name_map.len()];

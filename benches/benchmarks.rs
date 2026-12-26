@@ -81,7 +81,6 @@ mod benches {
         b.iter(year2026::day06::solve);
     }
 
-    // ~360 µs for the moment
     #[bench]
     fn bench_year2026_day07(b: &mut Bencher) {
         b.iter(year2026::day07::solve);
