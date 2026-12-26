@@ -614,20 +614,8 @@ X is at 42,42
     }
 
     #[test]
-    #[ignore] // timing only: cargo test --release timing_claude -- --ignored --nocapture
-    fn timing_claude() {
-        use std::hint::black_box;
-        use std::time::Instant;
-        const N: u32 = 2000;
-        let t = Instant::now();
-        for _ in 0..N {
-            black_box(solve_input(black_box(INPUT)));
-        }
-        let mine = t.elapsed() / N;
-        let t = Instant::now();
-        for _ in 0..N {
-            black_box(solve_input_claude(black_box(INPUT)));
-        }
-        println!("solve_input: {mine:?}, solve_input_claude: {:?}", t.elapsed() / N);
+    #[ignore] // timing only, see crate::util::timing
+    fn timing() {
+        crate::util::timing::compare("2026 day 07", INPUT, solve_input, solve_input_claude);
     }
 }

@@ -275,4 +275,10 @@ mod tests {
         assert_eq!(claude_impl(&crlf, 7, (11, 20), (10, 22)), (6, (12, 22)));
         assert_eq!(solve_input(INPUT), solve_input_claude(INPUT));
     }
+
+    #[test]
+    #[ignore] // timing only, see crate::util::timing
+    fn timing() {
+        crate::util::timing::compare("2026 day 06", INPUT, solve_input, solve_input_claude);
+    }
 }

@@ -278,4 +278,10 @@ mod tests {
             assert_eq!(solve_input(input), solve_input_claude(input), "{input}");
         }
     }
+
+    #[test]
+    #[ignore] // timing only, see crate::util::timing
+    fn timing() {
+        crate::util::timing::compare("2026 day 05", INPUT, solve_input, solve_input_claude);
+    }
 }
