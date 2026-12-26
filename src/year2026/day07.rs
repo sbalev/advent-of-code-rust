@@ -1,3 +1,18 @@
+//! This puzzle asks to solve a sparse system of linear equations, but only for two
+//! target variables, `SHOVEL` and `X`.
+//!
+//! We use a peeling technique to reduce the system:
+//!   * A degree-1 equation `c * V = rhs` is eliminated: `V` is fixed to `rhs / c`
+//!     and substituted in the other equations.
+//!   * A degree-1 variable `V`, which appears in a single equation `E`, is eliminated
+//!     together with `E`. `E` is stored to be solved later, once its other variables
+//!     are fixed. A variable left with no equations gets an arbitrary value.
+//!
+//! The stored equations are then solved in reverse order of peeling: by then, each
+//! one has exactly one unknown left.
+//!
+//! The input is made so that peeling alone determines the values of both targets.
+
 use std::collections::HashMap;
 
 use crate::util::point::Point;
@@ -9,7 +24,7 @@ type EqId = usize;
 
 #[derive(Default, Clone)]
 struct Variable {
-    eqs: Vec<EqId>, // can't use array here beacause I don't know the max degree of variables
+    eqs: Vec<EqId>, // can't use array here because I don't know the max degree of variables
 }
 
 impl Variable {
@@ -17,7 +32,7 @@ impl Variable {
         self.eqs.len()
     }
 
-    /// Removes an equation id and puts the last id on its place
+    /// Removes an equation id and puts the last id in its place
     fn remove_eq(&mut self, eq_id: EqId) {
         if let Some(i) = self.eqs.iter().position(|&id| id == eq_id) {
             self.eqs.swap_remove(i);
@@ -88,8 +103,8 @@ impl Equation {
         }
     }
 
-    /// Substitues a variable stored on a given position.
-    /// Puts the last variable on its position
+    /// Substitutes a variable stored at a given position.
+    /// Puts the last variable in its position
     fn substitute_pos(&mut self, pos: usize, value: Point<f32>) {
         let coef = self.coefs[pos].1;
         self.coefs[pos] = self.coefs[self.deg() - 1];
@@ -100,7 +115,7 @@ impl Equation {
 
 struct Solver {
     all_vars: Vec<Variable>, // owns all variables, the other containers hold indices of this one
-    all_eqs: Vec<Equation>,  // owns all equatins, the other containers hold indices of this one
+    all_eqs: Vec<Equation>,  // owns all equations, the other containers hold indices of this one
 
     deg1_vars: Vec<VarId>,
     deg1_eqs: Vec<EqId>,
@@ -108,6 +123,7 @@ struct Solver {
     peeled_eqs: Vec<EqId>,
     fixed_vars: Vec<Option<Point<f32>>>,
 
+    // target variables
     shovel_id: VarId,
     x_id: VarId,
 }
@@ -171,7 +187,7 @@ impl Solver {
 
     /// Peel equation of the form eq: c * X = rhs
     /// X = rhs / c becomes fixed
-    /// Substitute X in all equations it participates
+    /// Substitute X in all equations it participates in
     fn peel_eq(&mut self, eq_id: EqId) {
         let eq = &self.all_eqs[eq_id];
         // The degree of an equation can become 0 after it is pushed
@@ -182,11 +198,11 @@ impl Solver {
         let value = eq.rhs / (c as f32);
         self.fixed_vars[x_id] = Some(value);
 
-        // substitute the varible in all equations it participates
+        // substitute the variable in all equations it participates in
         for &e_id in &self.all_vars[x_id].eqs {
             let e = &mut self.all_eqs[e_id];
             e.substitute(x_id, value);
-            // the degre of e is one less now
+            // the degree of e is one less now
             if e.deg() == 1 {
                 self.deg1_eqs.push(e_id);
             }
@@ -196,7 +212,7 @@ impl Solver {
 
     /// A variable X that participates in a single equation E
     /// Its value can always be fixed so that E is satisfied
-    /// We can detach the variables tha participate in E
+    /// We can detach the variables that participate in E
     /// and save E in peeled_eqs, so that we can fix X
     /// when the other variables of E are fixed
     fn peel_var(&mut self, x_id: VarId) {
