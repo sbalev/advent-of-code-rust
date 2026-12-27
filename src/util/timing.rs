@@ -32,7 +32,11 @@ where
     M: Fn(&str) -> R,
     C: Fn(&str) -> R,
 {
-    assert_eq!(mine(input), claude(input), "{label}: the two solutions disagree");
+    assert_eq!(
+        mine(input),
+        claude(input),
+        "{label}: the two solutions disagree"
+    );
     let t_mine = measure(|| mine(black_box(input)));
     let t_claude = measure(|| claude(black_box(input)));
     print_line(label, t_mine, t_claude);

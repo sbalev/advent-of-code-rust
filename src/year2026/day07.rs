@@ -297,7 +297,8 @@ pub fn solve_input_claude(input: &str) -> (String, String) {
 /// leading `A`s are not lost.
 fn claude_key(name: &[u8]) -> u64 {
     debug_assert!(name.len() <= 12 && name.iter().all(u8::is_ascii_uppercase));
-    name.iter().fold(0, |k, &c| (k << 5) | (c - b'A' + 1) as u64)
+    name.iter()
+        .fold(0, |k, &c| (k << 5) | (c - b'A' + 1) as u64)
 }
 
 /// Open-addressing hash table, packed name -> dense id. Key 0 marks an empty slot.
@@ -354,7 +355,12 @@ struct FastEq {
 
 impl FastEq {
     fn new(rhs: Point<f64>) -> Self {
-        FastEq { vars: [0; 3], coefs: [0; 3], deg: 0, rhs }
+        FastEq {
+            vars: [0; 3],
+            coefs: [0; 3],
+            deg: 0,
+            rhs,
+        }
     }
 
     fn terms(&self) -> &[u32] {
