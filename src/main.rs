@@ -1,5 +1,5 @@
 fn main() {
-    let (part1, part2) = aoc::year2026::day07::solve();
-    println!("Part 1:\n{part1}");
-    println!("Part 2:\n{part2}");
+    let (part1, part2) = aoc::year2026::day08::solve();
+    println!("Part 1: {part1}");
+    println!("Part 2: {part2}");
 }
