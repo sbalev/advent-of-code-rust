@@ -7,13 +7,19 @@ pub fn solve() -> (String, String) {
 }
 
 pub fn solve_input(input: &str) -> (String, String) {
+    let (seed, start, length) = parse(input);
+    let part1 = password(seed, start, length);
+    let part2 = password(seed, start + BIG_SHIFT, length);
+    (part1, part2)
+}
+
+/// Returns the seed, the 0-based start position of the password and its length
+fn parse(input: &str) -> (&[u8], usize, usize) {
     let mut it = input.split_ascii_whitespace();
     let seed = it.nth(1).unwrap().as_bytes();
     let start = it.nth(2).unwrap().parse::<usize>().unwrap() - 1; // input indices are 1-based
     let length = it.nth(2).unwrap().parse().unwrap();
-    let part1 = password(seed, start, length);
-    let part2 = password(seed, start + BIG_SHIFT, length);
-    (part1, part2)
+    (seed, start, length)
 }
 
 fn password(seed: &[u8], start: usize, length: usize) -> String {
@@ -42,10 +48,7 @@ fn initial_pos(mut pos: usize, seed_len: usize) -> usize {
 /// of earlier characters, in reverse order, so the password is usually traced back
 /// with one `isqrt` per level instead of one per character.
 pub fn solve_input_claude(input: &str) -> (String, String) {
-    let mut it = input.split_ascii_whitespace();
-    let seed = it.nth(1).unwrap().as_bytes();
-    let start = it.nth(2).unwrap().parse::<usize>().unwrap() - 1;
-    let length: usize = it.nth(2).unwrap().parse().unwrap();
+    let (seed, start, length) = parse(input);
     let password = |start| {
         let mut out = Vec::with_capacity(length);
         claude_copy(seed, start, length, &mut out);
