@@ -37,6 +37,48 @@ fn initial_pos(mut pos: usize, seed_len: usize) -> usize {
     pos
 }
 
+/// Faster version: instead of tracing each character back on its own, traces back
+/// whole ranges. The characters of a range that lie in one block come from one range
+/// of earlier characters, in reverse order, so the password is usually traced back
+/// with one `isqrt` per level instead of one per character.
+pub fn solve_input_claude(input: &str) -> (String, String) {
+    let mut it = input.split_ascii_whitespace();
+    let seed = it.nth(1).unwrap().as_bytes();
+    let start = it.nth(2).unwrap().parse::<usize>().unwrap() - 1;
+    let length: usize = it.nth(2).unwrap().parse().unwrap();
+    let password = |start| {
+        let mut out = Vec::with_capacity(length);
+        claude_copy(seed, start, length, &mut out);
+        String::from_utf8(out).unwrap()
+    };
+    (password(start), password(start + BIG_SHIFT))
+}
+
+/// Appends the characters at positions `start..start + len` of the extended string to `out`.
+fn claude_copy(seed: &[u8], start: usize, len: usize, out: &mut Vec<u8>) {
+    let s = seed.len();
+    let end = start + len;
+    let mut pos = start;
+    if pos < s {
+        let e = end.min(s);
+        out.extend_from_slice(&seed[pos..e]);
+        pos = e;
+    }
+    while pos < end {
+        let q = pos - s;
+        let n = ((1 + 8 * q).isqrt() - 1) / 2;
+        // The part of the range in block n: positions pos..seg_end
+        let seg_end = end.min(s + (n + 1) * (n + 2) / 2);
+        let seg_len = seg_end - pos;
+        // Its last character comes from the lowest source position
+        let src = n * (n + 5) / 2 - (q + seg_len - 1);
+        let m = out.len();
+        claude_copy(seed, src, seg_len, out);
+        out[m..].reverse();
+        pos = seg_end;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +126,28 @@ Password length: 8
         let (part1, part2) = solve_input(example);
         assert_eq!(part1, "dceacbed");
         assert_eq!(part2, "edebcaac")
+    }
+
+    #[test]
+    fn test_claude() {
+        let seeds: [&[u8]; 3] = [b"ab", b"abcde", b"gsvckrtf"];
+        for seed in seeds {
+            for base in [0, 1_000, 1_000_000_007, BIG_SHIFT] {
+                for start in base..base + 300 {
+                    for len in [1, 2, 7, 16, 50] {
+                        let mut out = Vec::new();
+                        claude_copy(seed, start, len, &mut out);
+                        assert_eq!(String::from_utf8(out).unwrap(), password(seed, start, len));
+                    }
+                }
+            }
+        }
+        assert_eq!(solve_input(INPUT), solve_input_claude(INPUT));
+    }
+
+    #[test]
+    #[ignore] // timing only, see crate::util::timing
+    fn timing() {
+        crate::util::timing::compare("2026 day 08", INPUT, solve_input, solve_input_claude);
     }
 }
