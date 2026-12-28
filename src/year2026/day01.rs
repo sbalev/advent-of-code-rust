@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+pub const TITLE: &str = "Dusty Shed";
 const INPUT: &str = include_str!("../../data/year2026/day01/input.txt");
 
 pub fn solve() -> (u32, u32) {

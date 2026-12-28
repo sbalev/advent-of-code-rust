@@ -17,6 +17,7 @@ use std::collections::HashMap;
 
 use crate::util::point::Point;
 
+pub const TITLE: &str = "Lava Flows";
 const INPUT: &str = include_str!("../../data/year2026/day07/input.txt");
 
 type VarId = usize;

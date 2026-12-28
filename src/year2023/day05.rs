@@ -1,3 +1,4 @@
+pub const TITLE: &str = "If You Give A Seed A Fertilizer";
 const INPUT: &str = include_str!("../../data/year2023/day05/input.txt");
 
 #[derive(PartialEq, Debug)]

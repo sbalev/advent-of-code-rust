@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Cube Conundrum";
 const INPUT: &str = include_str!("../../data/year2023/day02/input.txt");
 
 pub fn solve() -> (u32, u32) {

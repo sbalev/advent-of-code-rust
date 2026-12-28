@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Rhythmic Factory";
 const INPUT: &str = include_str!("../../data/year2026/day05/input.txt");
 
 #[derive(Debug)]

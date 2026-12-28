@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Historian Hysteria";
 const INPUT: &str = include_str!("../../data/year2024/day01/input.txt");
 
 fn parse(input: &str) -> (Vec<u32>, Vec<u32>) {

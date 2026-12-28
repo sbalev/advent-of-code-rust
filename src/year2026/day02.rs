@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Fulminating Farmland";
 const INPUT: &str = include_str!("../../data/year2026/day02/input.txt");
 
 const WAYPOINTS: &[u8; 6] = b"roygbv";

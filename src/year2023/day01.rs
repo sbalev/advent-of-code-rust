@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Trebuchet?!";
 const INPUT: &str = include_str!("../../data/year2023/day01/input.txt");
 
 const DIGIT_NAMES: [&[u8]; 9] = [

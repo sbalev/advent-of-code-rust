@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Camel Cards";
 const INPUT: &str = include_str!("../../data/year2023/day07/input.txt");
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]

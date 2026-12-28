@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Word Pass";
 const INPUT: &str = include_str!("../../data/year2026/day08/input.txt");
 
 const BIG_SHIFT: usize = 100000000000000;

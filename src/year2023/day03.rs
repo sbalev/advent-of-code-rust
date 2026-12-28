@@ -1,5 +1,6 @@
 use crate::util::grid::Grid;
 
+pub const TITLE: &str = "Gear Ratios";
 const INPUT: &str = include_str!("../../data/year2023/day03/input.txt");
 
 #[derive(PartialEq, Debug)]

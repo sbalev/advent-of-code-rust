@@ -1,5 +1,6 @@
 use crate::util::point::Point;
 
+pub const TITLE: &str = "Obscured Airfield";
 const INPUT: &str = include_str!("../../data/year2026/day06/input.txt");
 
 #[derive(Default, Clone, Copy, Debug)]

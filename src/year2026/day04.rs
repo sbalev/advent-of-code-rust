@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Perilous Pier";
 const INPUT: &str = include_str!("../../data/year2026/day04/input.txt");
 
 pub fn solve() -> (usize, usize) {

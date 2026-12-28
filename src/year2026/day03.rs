@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Foggy Forest";
 const INPUT: &str = include_str!("../../data/year2026/day03/input.txt");
 
 struct Forest<'a> {

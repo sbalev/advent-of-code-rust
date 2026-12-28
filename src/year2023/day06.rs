@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Wait For It";
 const INPUT: &str = include_str!("../../data/year2023/day06/input.txt");
 
 fn parse_line1(line: &str) -> Vec<u64> {

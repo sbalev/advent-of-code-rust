@@ -1,3 +1,4 @@
+pub const TITLE: &str = "Red-Nosed Reports";
 const INPUT: &str = include_str!("../../data/year2024/day02/input.txt");
 
 pub fn solve() -> (u32, u32) {
