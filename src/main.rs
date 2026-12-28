@@ -12,12 +12,12 @@ struct Day {
     solve: fn() -> (String, String),
 }
 
-/// Builds the list of `Day`s from module paths like `year2026::day08`.
+/// Builds the array of `Day`s from the list given by `aoc::with_days!`.
 /// Each solver converts its answers to `String`, so days returning different
 /// types (`u32`, `usize`, `String`...) can live in the same array.
 macro_rules! days {
-    ($($year:ident::$day:ident),* $(,)?) => {
-        [$(
+    ($($year:ident { $($day:ident),* $(,)? })*) => {
+        [$($(
             Day {
                 name: concat!(stringify!($year), "::", stringify!($day)),
                 title: aoc::$year::$day::TITLE,
@@ -25,31 +25,13 @@ macro_rules! days {
                     let (part1, part2) = aoc::$year::$day::solve();
                     (part1.to_string(), part2.to_string())
                 },
-            }
-        ),*]
+            },
+        )*)*]
     };
 }
 
 fn main() {
-    let days = days![
-        year2023::day01,
-        year2023::day02,
-        year2023::day03,
-        year2023::day04,
-        year2023::day05,
-        year2023::day06,
-        year2023::day07,
-        year2024::day01,
-        //year2024::day02,
-        year2026::day01,
-        year2026::day02,
-        year2026::day03,
-        year2026::day04,
-        year2026::day05,
-        year2026::day06,
-        year2026::day07,
-        year2026::day08,
-    ];
+    let days = aoc::with_days!(days);
 
     // No argument: run everything.
     let filter = env::args().nth(1).unwrap_or_default();

@@ -1,5 +1,22 @@
 #![feature(iter_array_chunks)]
 
+/// The list of days run by `main` and benchmarked in `benches/benchmarks.rs`.
+/// Add each new day here, next to its `pub mod` below.
+///
+/// `with_days!(m)` expands to `m! { year2023 { day01, day02, ... } year2024 { ... } ... }`:
+/// a macro can't hand a list over directly, so each user passes the macro that
+/// turns the list into what it needs.
+#[macro_export]
+macro_rules! with_days {
+    ($callback:ident) => {
+        $callback! {
+            year2023 { day01, day02, day03, day04, day05, day06, day07 }
+            year2024 { day01, /* day02, */ }
+            year2026 { day01, day02, day03, day04, day05, day06, day07, day08 }
+        }
+    };
+}
+
 pub mod util {
     pub mod grid;
     pub mod point;
