@@ -72,6 +72,22 @@ impl<T: AddAssign> AddAssign for Point<T> {
     }
 }
 
+impl<T> Point<T>
+where
+    T: Copy + PartialOrd + Sub<Output = T> + Add<Output = T>,
+{
+    pub fn manhattan_dist(self, other: Self) -> T {
+        fn abs_diff<T: PartialOrd + Sub<Output = T>>(a: T, b: T) -> T {
+            if a > b {
+                a - b
+            } else {
+                b - a
+            }
+        }
+        abs_diff(self.0, other.0) + abs_diff(self.1, other.1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,5 +111,8 @@ mod tests {
         let mut s = p;
         s += q;
         assert_eq!(s, p + q);
+
+        assert_eq!(p.manhattan_dist(q), 8);
+        assert_eq!(p.manhattan_dist(p), 0);
     }
 }
