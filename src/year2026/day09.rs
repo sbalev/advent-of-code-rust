@@ -13,7 +13,7 @@
 //!
 //! For part 2, we maintain *paths* (chains of traces that connect two damaged tiles). At the beginning there are
 //! only empty paths connecting each tile to itself. When a side between two tiles passes from `FREE` to `FIXED`,
-//! two paths are merged. At the end of part 2, there are many paths whose ends `a` and `b` are adjacent cells.
+//! two paths are merged. At the end of part 1, there are many paths whose ends `a` and `b` are adjacent cells.
 //! If we connect them, we create a small loop, so we can forbid the side between `a` and `b`. This can pass the
 //! forbidden side of `a` or `b` from one to two and in this case the process from part 1 works again. This, in turn,
 //! can create other paths with adjacent ends etc. Eventually all traces are repaired.
@@ -94,7 +94,7 @@ struct Tile {
 
 struct Grid {
     n: usize,
-    tiles: Vec<Vec<Tile>>,
+    tiles: Vec<Tile>,
     damaged: usize,
     path_stack: Vec<(Point<u16>, Point<u16>)>,
     push_paths: bool,
@@ -103,10 +103,10 @@ struct Grid {
 impl Grid {
     fn parse(input: &str) -> Self {
         let n = input.lines().count();
-        let mut tiles = vec![vec![Tile::default(); n]; n];
+        let mut tiles = vec![Tile::default(); n * n];
         for (i, l) in input.lines().enumerate() {
             for (j, b) in l.bytes().enumerate() {
-                tiles[i][j] = Tile {
+                tiles[i * n + j] = Tile {
                     code: 0,
                     input_val: b,
                     current_val: b'.',
@@ -116,10 +116,10 @@ impl Grid {
         }
         // forbid the borders
         for i in 0..n {
-            tiles[i][n - 1].code |= FORBIDDEN;
-            tiles[n - 1][i].code |= FORBIDDEN << 2;
-            tiles[i][0].code |= FORBIDDEN << 4;
-            tiles[0][i].code |= FORBIDDEN << 6;
+            tiles[i * n + n - 1].code |= FORBIDDEN;
+            tiles[(n - 1) * n + i].code |= FORBIDDEN << 2;
+            tiles[i * n].code |= FORBIDDEN << 4;
+            tiles[i].code |= FORBIDDEN << 6;
         }
         Self {
             n,
@@ -251,7 +251,7 @@ impl Grid {
     /// A kind of hash, used to certify that we have the correct solution
     fn print_time(&self) -> u64 {
         let mut total = 0;
-        for (i, row) in self.tiles.iter().enumerate() {
+        for (i, row) in self.tiles.chunks_exact(self.n).enumerate() {
             for (j, tile) in row.iter().enumerate() {
                 let base = u64::from(BASE_TIMES[tile.current_val as usize]);
                 total += (1 + i + 1000 * j) as u64 * base;
@@ -264,13 +264,16 @@ impl Grid {
 impl Index<Point<u16>> for Grid {
     type Output = Tile;
     fn index(&self, p: Point<u16>) -> &Tile {
-        &self.tiles[p.0 as usize][p.1 as usize]
+        // With a flat grid, a column out of range would silently land on the next row
+        debug_assert!((p.1 as usize) < self.n);
+        &self.tiles[p.0 as usize * self.n + p.1 as usize]
     }
 }
 
 impl IndexMut<Point<u16>> for Grid {
     fn index_mut(&mut self, p: Point<u16>) -> &mut Tile {
-        &mut self.tiles[p.0 as usize][p.1 as usize]
+        debug_assert!((p.1 as usize) < self.n);
+        &mut self.tiles[p.0 as usize * self.n + p.1 as usize]
     }
 }
 
