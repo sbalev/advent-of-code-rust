@@ -15,8 +15,8 @@
 //! only empty paths connecting each tile to itself. When a side between two tiles passes from `FREE` to `FIXED`,
 //! two paths are merged. At the end of part 1, there are many paths whose ends `a` and `b` are adjacent cells.
 //! If we connect them, we create a small loop, so we can forbid the side between `a` and `b`. This can pass the
-//! forbidden side of `a` or `b` from one to two and in this case the process from part 1 works again. This, in turn,
-//! can create other paths with adjacent ends etc. Eventually all traces are repaired.
+//! forbidden sides of `a` or `b` (or both of them) from one to two and in this case the process from part 1 works 
+//! again. This, in turn, can create other paths with adjacent ends etc. Eventually all traces are repaired.
 
 use std::{
     cmp::Ordering::{Equal, Greater, Less},
@@ -507,7 +507,10 @@ impl ClaudeGrid {
                 continue;
             }
             // closing the path would make a small loop: forbid the side between a and b
-            let dir = self.offsets.iter().position(|&o| a.wrapping_add_signed(o) == b);
+            let dir = self
+                .offsets
+                .iter()
+                .position(|&o| a.wrapping_add_signed(o) == b);
             let shift = 2 * dir.unwrap();
             self.code[a] |= FORBIDDEN << shift;
             self.code[b] |= FORBIDDEN << ((shift + 4) & 7);
@@ -579,4 +582,3 @@ L...#...-.
         crate::util::timing::compare("2026 day 09", INPUT, solve_input, solve_input_claude);
     }
 }
-
