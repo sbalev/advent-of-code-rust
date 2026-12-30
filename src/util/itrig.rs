@@ -10,7 +10,8 @@
 //! }
 //! ```
 
-/// Retursn `sin(PI / 2 * x)` without using any floating point operations
+/// Returns `sin(PI / 2 * x)` without using any floating point operations
+#[inline]
 pub fn isin(mut x: i32) -> i32 {
     x &= 3;
     if x == 3 {
@@ -20,7 +21,8 @@ pub fn isin(mut x: i32) -> i32 {
     }
 }
 
-/// Retursn `cos(PI / 2 * x)` without using any floating point operations
+/// Returns `cos(PI / 2 * x)` without using any floating point operations
+#[inline]
 pub fn icos(mut x: i32) -> i32 {
     x &= 3;
     if x == 2 {
