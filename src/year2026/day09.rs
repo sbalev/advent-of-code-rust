@@ -1,22 +1,27 @@
-//! Each tile has 4 sides (RIGH, DOWN, LEFT and UP). Each side can be either `FIXED` (a trace *must* pass this side),
+//! Each tile has 4 sides (RIGHT, DOWN, LEFT and UP). Each side can be either `FIXED` (a trace *must* pass this side),
 //! `FORBIDDEN` (a trace *cannot* pass by this side), or `FREE` (we can't decide). Two tiles sharing a side
 //! share the state of this side. We encode each state in two bits, so that a `code` of a tile is a single byte
-//! containing the states of the four sides in order `UULLDDRR`. So a state of a side in a given directioncan can
+//! containing the states of the four sides in order `UULLDDRR`. So a state of a side in a given direction can
 //! be obtained using `(code >> (2 * dir)) & 3`.
 //!
 //! Each trace has two fixed and two forbidden directions defined in `TRACE_CODES`.
 //!
-//! For part one we use the fact that if a tile has has two fixed or two forbidden sides, there is a unique
+//! For part one we use the fact that if a tile has two fixed or two forbidden sides, there is a unique
 //! trace that can be placed on it. This check and the unique trace are precomputed in `REPAIRING_RULES`. When
-//! a trace is repaired, the sides ot its neighbours change and some of them can be repaired too. This process
+//! a trace is repaired, the sides of its neighbours change and some of them can be repaired too. This process
 //! can spread over large regions, like an avalanche.
 //!
 //! For part 2, we maintain *paths* (chains of traces that connect two damaged tiles). At the beginning there are
 //! only empty paths connecting each tile to itself. When a side between two tiles passes from `FREE` to `FIXED`,
-//! two paths are merged. At the end of part 2, there are many paths which ends `a` and `b` are adjacent cells.
+//! two paths are merged. At the end of part 2, there are many paths whose ends `a` and `b` are adjacent cells.
 //! If we connect them, we create a small loop, so we can forbid the side between `a` and `b`. This can pass the
 //! forbidden side of `a` or `b` from one to two and in this case the process from part 1 works again. This, in turn,
 //! can create other paths with adjacent ends etc. Eventually all traces are repaired.
+
+use std::{
+    cmp::Ordering::{Equal, Greater, Less},
+    ops::{Index, IndexMut},
+};
 
 use crate::util::{
     itrig::{icos, isin},
@@ -52,12 +57,11 @@ const REPAIRING_RULES: [u8; 256] = {
     let traces = b"|-F7LJ";
     let mut i = 0;
     while i < 256 {
-        let x = i as u8;
         let mut t = 0;
         while t < traces.len() {
             let c = traces[t];
-            if TRACE_CODES[c as usize] & FORBIDDEN_MASK == x & FORBIDDEN_MASK
-                || TRACE_CODES[c as usize] & FIXED_MASK == x & FIXED_MASK
+            if TRACE_CODES[c as usize] & FORBIDDEN_MASK == i as u8 & FORBIDDEN_MASK
+                || TRACE_CODES[c as usize] & FIXED_MASK == i as u8 & FIXED_MASK
             {
                 rules[i] = c;
                 break;
@@ -125,57 +129,61 @@ impl Grid {
     }
 
     /// This is the heart of part 1
-    /// We check if the tile (i, j) can be repaired and if so,
-    /// proceed rcursively with its neighbours
-    fn try_to_repair(&mut self, i: usize, j: usize) {
-        let tile = &mut self.tiles[i][j];
+    /// We check if the tile `p` can be repaired and if so,
+    /// proceed recursively with its neighbours
+    fn try_to_repair(&mut self, p: Point<u16>) {
+        let tile = &mut self[p];
         if tile.current_val != b'.' {
             return;
         }
-        if tile.input_val != b'.' {
-            tile.current_val = tile.input_val;
+        let val = if tile.input_val != b'.' {
+            tile.input_val
         } else {
-            tile.current_val = REPAIRING_RULES[tile.code as usize];
-        }
-        if tile.current_val == b'.' {
+            REPAIRING_RULES[tile.code as usize]
+        };
+        if val == b'.' {
             return;
         }
         // At this point the tile can be repaired
-        self.damaged -= 1;
+        tile.current_val = val;
         let new_code = TRACE_CODES[tile.current_val as usize];
+        self.damaged -= 1;
         for dir in 0..4 {
             // Note that the code of a tile can change from one iteration
             // to another because of the recursive calls. That's why we
             // use the actual code and not a snapshot of it taken before the loop.
             // This was a cause of a bug at the beginning.
-            let tile = &mut self.tiles[i][j];
-            // Only the neighbors that share a FREE side are ipacted
+            let tile = &mut self[p];
+            // Only the neighbors that share a FREE side are impacted
             if (tile.code >> (dir << 1)) & 0b11 != FREE {
                 continue;
             }
-            let i_nbr = (i as i32 + isin(dir)) as usize;
-            let j_nbr = (j as i32 + icos(dir)) as usize;
+            // Borders are FORBIDDEN, so the neighbour always exists
+            let nbr = Point(
+                p.0.wrapping_add_signed(isin(dir) as i16),
+                p.1.wrapping_add_signed(icos(dir) as i16),
+            );
             let dir_nbr = (dir + 2) & 3;
             let v_nbr = (new_code >> (dir << 1)) & 0b11;
             tile.code |= v_nbr << (dir << 1);
             // When we fix a free side between two neighbours,
             // two paths are merged on the fly
             if v_nbr == FIXED {
-                self.merge_paths(i, j, i_nbr, j_nbr);
+                self.merge_paths(p, nbr);
             }
-            self.tiles[i_nbr][j_nbr].code |= v_nbr << (dir_nbr << 1);
-            self.try_to_repair(i_nbr, j_nbr);
+            self[nbr].code |= v_nbr << (dir_nbr << 1);
+            self.try_to_repair(nbr);
         }
     }
 
-    /// (i1, j1) and (i2, j2) are neighbours and we just decided that
+    /// `p1` and `p2` are neighbours and we just decided that
     /// their common side will be FIXED. So we merge the two paths
     /// that end in each of them.
-    fn merge_paths(&mut self, i1: usize, j1: usize, i2: usize, j2: usize) {
-        let a = self.tiles[i1][j1].path_end;
-        let b = self.tiles[i2][j2].path_end;
-        self.tiles[a.0 as usize][a.1 as usize].path_end = b;
-        self.tiles[b.0 as usize][b.1 as usize].path_end = a;
+    fn merge_paths(&mut self, p1: Point<u16>, p2: Point<u16>) {
+        let a = self[p1].path_end;
+        let b = self[p2].path_end;
+        self[a].path_end = b;
+        self[b].path_end = a;
         if a.manhattan_dist(b) == 1 {
             // paths with adjacent ends are stored for part 2
             self.path_stack.push((a, b));
@@ -185,7 +193,7 @@ impl Grid {
     fn repair1(&mut self) {
         for i in 0..self.n {
             for j in 0..self.n {
-                self.try_to_repair(i, j);
+                self.try_to_repair(Point(i as u16, j as u16));
             }
         }
     }
@@ -195,30 +203,24 @@ impl Grid {
             let Some((a, b)) = self.path_stack.pop() else {
                 break;
             };
-            let (ia, ja) = (a.0 as usize, a.1 as usize);
-            let (ib, jb) = (b.0 as usize, b.1 as usize);
-            // The ends of this path can be repaired after it had beed pushed in the stack
-            if self.tiles[ia][ja].current_val != b'.' || self.tiles[ib][jb].current_val != b'.' {
+            // The ends of this path can be repaired after it had been pushed in the stack
+            if self[a].current_val != b'.' || self[b].current_val != b'.' {
                 continue;
             }
-            let dir = if ia == ib {
-                if ja < jb {
-                    0 // RIGHT
-                } else {
-                    2 // LEFT
-                }
-            } else if ia < ib {
-                1 // DOWN
-            } else {
-                3 // UP
+            // Determine the direction from a to b
+            let dir = match (a.0.cmp(&b.0), a.1.cmp(&b.1)) {
+                (Equal, Less) => 0, // RIGHT
+                (Less, _) => 1,     // DOWN
+                (Equal, _) => 2,    // LEFT
+                (Greater, _) => 3,  // UP
             };
             // The two ends of a path are adjacent cells, connecting them will create a small loop.
             // So we can forbid the side between them.
-            self.tiles[ia][ja].code |= FORBIDDEN << (dir << 1);
+            self[a].code |= FORBIDDEN << (dir << 1);
             let dir = (dir + 2) & 3;
-            self.tiles[ib][jb].code |= FORBIDDEN << (dir << 1);
-            self.try_to_repair(ia, ja);
-            self.try_to_repair(ib, jb);
+            self[b].code |= FORBIDDEN << (dir << 1);
+            self.try_to_repair(a);
+            self.try_to_repair(b);
         }
     }
 
@@ -232,6 +234,19 @@ impl Grid {
             }
         }
         total
+    }
+}
+
+impl Index<Point<u16>> for Grid {
+    type Output = Tile;
+    fn index(&self, p: Point<u16>) -> &Tile {
+        &self.tiles[p.0 as usize][p.1 as usize]
+    }
+}
+
+impl IndexMut<Point<u16>> for Grid {
+    fn index_mut(&mut self, p: Point<u16>) -> &mut Tile {
+        &mut self.tiles[p.0 as usize][p.1 as usize]
     }
 }
 
