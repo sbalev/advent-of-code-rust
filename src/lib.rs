@@ -12,13 +12,14 @@ macro_rules! with_days {
         $callback! {
             year2023 { day01, day02, day03, day04, day05, day06, day07 }
             year2024 { day01, /* day02, */ }
-            year2026 { day01, day02, day03, day04, day05, day06, day07, day08 }
+            year2026 { day01, day02, day03, day04, day05, day06, day07, day08, day09 }
         }
     };
 }
 
 pub mod util {
     pub mod grid;
+    pub mod itrig;
     pub mod point;
     pub mod timing;
 }
@@ -47,6 +48,7 @@ pub mod year2026 {
     pub mod day06;
     pub mod day07;
     pub mod day08;
+    pub mod day09;
 
     #[cfg(test)]
     mod tests {
