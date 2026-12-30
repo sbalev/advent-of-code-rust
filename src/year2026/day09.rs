@@ -97,6 +97,7 @@ struct Grid {
     tiles: Vec<Vec<Tile>>,
     damaged: usize,
     path_stack: Vec<(Point<u16>, Point<u16>)>,
+    push_paths: bool,
 }
 
 impl Grid {
@@ -125,6 +126,7 @@ impl Grid {
             tiles,
             damaged: n * n,
             path_stack: Vec::new(),
+            push_paths: false,
         }
     }
 
@@ -146,7 +148,7 @@ impl Grid {
         }
         // At this point the tile can be repaired
         tile.current_val = val;
-        let new_code = TRACE_CODES[tile.current_val as usize];
+        let new_code = TRACE_CODES[val as usize];
         self.damaged -= 1;
         for dir in 0..4 {
             // Note that the code of a tile can change from one iteration
@@ -184,7 +186,7 @@ impl Grid {
         let b = self[p2].path_end;
         self[a].path_end = b;
         self[b].path_end = a;
-        if a.manhattan_dist(b) == 1 {
+        if self.push_paths && a.manhattan_dist(b) == 1 {
             // paths with adjacent ends are stored for part 2
             self.path_stack.push((a, b));
         }
@@ -199,6 +201,7 @@ impl Grid {
     }
 
     fn repair2(&mut self) {
+        self.push_adj_paths();
         while self.damaged > 0 {
             let Some((a, b)) = self.path_stack.pop() else {
                 break;
@@ -222,6 +225,27 @@ impl Grid {
             self.try_to_repair(a);
             self.try_to_repair(b);
         }
+    }
+
+    /// Switch to part 2 mode:
+    /// Fill the stack with paths with adjacent ends, then keep pushing new ones
+    fn push_adj_paths(&mut self) {
+        for i in 0..self.n {
+            for j in 0..self.n {
+                let p = Point(i as u16, j as u16);
+                let tile = &self[p];
+                if tile.current_val != b'.' {
+                    continue;
+                }
+                let other_end = tile.path_end;
+                debug_assert_eq!(self[other_end].current_val, b'.');
+                // Each path is seen twice, push it only once
+                if p.manhattan_dist(other_end) == 1 && (p.0, p.1) < (other_end.0, other_end.1) {
+                    self.path_stack.push((p, other_end));
+                }
+            }
+        }
+        self.push_paths = true;
     }
 
     /// A kind of hash, used to certify that we have the correct solution
