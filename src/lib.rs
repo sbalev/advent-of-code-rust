@@ -23,6 +23,8 @@ pub mod util {
     pub mod itrig;
     pub mod point;
     pub mod timing;
+
+    pub use bucket_queue::BucketQueue;
 }
 
 pub mod year2023 {
