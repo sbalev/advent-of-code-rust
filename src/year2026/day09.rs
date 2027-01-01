@@ -15,7 +15,7 @@
 //! only empty paths connecting each tile to itself. When a side between two tiles passes from `FREE` to `FIXED`,
 //! two paths are merged. At the end of part 1, there are many paths whose ends `a` and `b` are adjacent cells.
 //! If we connect them, we create a small loop, so we can forbid the side between `a` and `b`. This can pass the
-//! forbidden sides of `a` or `b` (or both of them) from one to two and in this case the process from part 1 works 
+//! forbidden sides of `a` or `b` (or both of them) from one to two and in this case the process from part 1 works
 //! again. This, in turn, can create other paths with adjacent ends etc. Eventually all traces are repaired.
 
 use std::{
