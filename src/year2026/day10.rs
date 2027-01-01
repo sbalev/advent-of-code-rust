@@ -237,9 +237,9 @@ mod tests {
 
             let mut empty_counts = vec![0; r];
             for line in grid.iter().skip(1).take(n) {
-                for k in 0..r {
+                for (k, count) in empty_counts.iter_mut().enumerate() {
                     let start = 1 + (n + 1) * k;
-                    empty_counts[k] += line[start..start + n]
+                    *count += line[start..start + n]
                         .iter()
                         .filter(|&&b| b != b'#')
                         .count();
