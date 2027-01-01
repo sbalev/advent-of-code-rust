@@ -18,6 +18,7 @@ macro_rules! with_days {
 }
 
 pub mod util {
+    pub mod bucket_queue;
     pub mod grid;
     pub mod itrig;
     pub mod point;
