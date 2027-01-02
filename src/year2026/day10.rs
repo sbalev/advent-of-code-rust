@@ -1,4 +1,33 @@
-use std::collections::HashMap;
+//! We make several assumptions about the input:
+//!   * Each grid consists of several rooms separated by vertical walls
+//!   * Each room contains one robot and one shelter
+//!   * The robot is always at the upper left corner and the shelter is at the lower right corner of the room
+//!   * The number of free cells in each room is small enough (see below)
+//!
+//! Each room is represented as a `Maze` where the free cells have consecutive ids. The neighbors of a cell
+//! are stored in an array as `[right_nbr, down_nbr, left_nbr, up_nbr]` and if there is a wall in some
+//! direction, the neighbor is replaced by the id of the cell.
+//!
+//! Part 1 is a simple BFS for each maze, but starting from the shelter, so that at the end we have
+//! the distances between each cell and the shelter.
+//!
+//! For part 2 we use an A* search. The state of the system (the positions of all robots) is packed
+//! in a single `u64` (the `State` type). This only works if
+//! ```text
+//! max(number of bits needed to store the biggest id of a maze) * (number of mazes) <= 64
+//! ```
+//!
+//! The heuristic for A* is `max(distance from a robot to its shelter)` over all robots.
+//!
+//! Since the range of possible distances is small, we use a bucket queue instead of a classical
+//! min heap to store the f-scores and to extract the state with the lowest f-score.
+//!
+//! When the range of possible states is small (up to about 8 million), we use a `Vec` to store
+//! the g-scores. Over this threshold, we fall back to a `HashMap`.
+//!
+//! When possible, we reuse buffers between the blocks in order to minimize the allocations.
+
+use std::collections::{hash_map::Entry, HashMap};
 
 use crate::util::{
     itrig::{icos, isin},
@@ -86,6 +115,64 @@ impl Maze {
     }
 }
 
+/// Storage for the g-scores.
+///
+/// We use `Vec<u16>` for small state spaces and `HashMap<State, u16>` for bigger ones.
+trait GScores {
+    fn get_g(&self, s: State) -> Option<usize>;
+    fn set_g(&mut self, s: State, g: usize);
+    /// Replaces the current g-score only if the new g-score is better.
+    /// Returns `true` if there was an improvement.
+    fn improve_g(&mut self, s: State, g: usize) -> bool;
+}
+
+impl GScores for HashMap<State, u16> {
+    fn get_g(&self, s: State) -> Option<usize> {
+        self.get(&s).copied().map(usize::from)
+    }
+
+    fn set_g(&mut self, s: State, g: usize) {
+        self.insert(s, g as u16);
+    }
+
+    fn improve_g(&mut self, s: State, g: usize) -> bool {
+        let g = g as u16;
+        match self.entry(s) {
+            Entry::Occupied(mut e) if g < *e.get() => {
+                e.insert(g);
+                true
+            }
+            Entry::Occupied(_) => false,
+            Entry::Vacant(e) => {
+                e.insert(g);
+                true
+            }
+        }
+    }
+}
+
+/// Uses 0 as not seen, so the table can be created with `vec![0; ...]`,
+/// which gets zeroed memory from the allocator cheaply. Stores `g + 1`.
+impl GScores for Vec<u16> {
+    fn get_g(&self, s: State) -> Option<usize> {
+        (self[s as usize] as usize).checked_sub(1)
+    }
+
+    fn set_g(&mut self, s: State, g: usize) {
+        self[s as usize] = (g + 1) as u16
+    }
+
+    fn improve_g(&mut self, s: State, g: usize) -> bool {
+        let g = g as u16;
+        let slot = &mut self[s as usize];
+        let better = g < slot.wrapping_sub(1);
+        if better {
+            *slot = g + 1;
+        }
+        better
+    }
+}
+
 struct MazeSystem {
     mazes: Vec<Maze>,
     bits_per_maze: u32,
@@ -111,18 +198,16 @@ impl MazeSystem {
         self.mazes.iter().map(|m| m.shelter_dist[0] as u64).sum()
     }
 
-    fn a_star(
-        &self,
-        open: &mut BucketQueue<(State, usize)>,
-        g_scores: &mut HashMap<State, usize>,
-    ) -> u64 {
+    /// A* search from the start state to the goal state.
+    ///
+    /// Clears `open` by itself, but expects a clean `g_scores` storage.
+    fn a_star<G: GScores>(&self, open: &mut BucketQueue<(State, usize)>, g_scores: &mut G) -> u64 {
         open.clear();
         open.push((0, 0), self.h_score(0) as usize);
-        g_scores.clear();
-        g_scores.insert(0, 0);
+        g_scores.set_g(0, 0);
         let goal = self.goal_state();
         while let Some(((current, g), _)) = open.pop() {
-            if g > g_scores[&current] {
+            if g > g_scores.get_g(current).unwrap() {
                 continue; // outdated entry
             }
             if current == goal {
@@ -130,10 +215,8 @@ impl MazeSystem {
             }
             let g_new = g + 1;
             for nbr in self.nbr_states(current) {
-                //let &g_nbr = g_scores.get(&nbr).unwrap_or(&(INF_DIST as usize));
-                if g_scores.get(&nbr).is_none_or(|&g_old| g_new < g_old) {
+                if g_scores.improve_g(nbr, g_new) {
                     // better path to neighbor found
-                    g_scores.insert(nbr, g_new);
                     open.push((nbr, g_new), g_new + self.h_score(nbr) as usize);
                 }
             }
@@ -141,6 +224,7 @@ impl MazeSystem {
         unreachable!()
     }
 
+    /// Returns the largest distance from a robot to its shelter, over all robots.
     fn h_score(&self, state: State) -> u16 {
         let mask = (1 << self.bits_per_maze) - 1;
         self.mazes
@@ -155,6 +239,9 @@ impl MazeSystem {
             .unwrap()
     }
 
+    /// Returns the four neighbor states of a given state.
+    ///
+    /// Each neighbor corresponds to a simultaneous move of all robots in one direction.
     fn nbr_states(&self, state: State) -> [State; 4] {
         let mask = (1 << self.bits_per_maze) - 1;
         let mut nbrs = [0; 4];
@@ -168,6 +255,9 @@ impl MazeSystem {
         nbrs
     }
 
+    /// Returns the state where all robots are in their shelters.
+    ///
+    /// As the shelters have the biggest id in each maze, the goal state combines the max ids.
     fn goal_state(&self) -> State {
         self.mazes.iter().rev().fold(0, |goal, m| {
             (goal << self.bits_per_maze) | (m.adj.len() - 1) as State
@@ -185,13 +275,23 @@ pub fn solve_input(input: &str) -> (u64, u64) {
     let mut grid = Vec::new();
     let mut queue = Vec::new();
     let mut open = BucketQueue::new();
-    let mut g_scores = HashMap::new();
+    let mut g_scores_hash = HashMap::new();
+
     for block in input.split("\n\n") {
         grid.clear();
         grid.extend(block.lines().map(str::as_bytes));
         let mut system = MazeSystem::parse(&grid);
         part1 *= system.bfs(&mut queue);
-        part2 *= system.a_star(&mut open, &mut g_scores);
+        let states = system.goal_state() + 1;
+        if states <= 1 << 23 {
+            // We can't reuse this storage, because zeroing it
+            // would be more expensive than allocating a new one
+            let mut g_scores_vec = vec![0; states as usize];
+            part2 *= system.a_star(&mut open, &mut g_scores_vec);
+        } else {
+            g_scores_hash.clear();
+            part2 *= system.a_star(&mut open, &mut g_scores_hash);
+        }
     }
     (part1, part2)
 }
